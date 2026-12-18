@@ -17,11 +17,14 @@
 package com.google.zetasketch.internal.hllplus;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.Assert.assertThrows;
 
 import com.google.zetasketch.internal.DifferenceDecoder;
 import com.google.zetasketch.testing.IntegerBitIterableSubject;
 import com.google.zetasketch.testing.IntegerBitSubject;
+import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntIterators;
+import java.util.stream.LongStream;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -135,7 +138,70 @@ public final class SparseRepresentationTest {
     assertThat(repr.state.sparsePrecision).isEqualTo(13);
   }
 
-  private SparseRepresentation create(int normalPrecision, int sparsePrecision) {
+  /**
+   * Verifies that buffered elements in a SparseRepresentation are downgraded when a lower-precision
+   * merge triggers a precision downgrade, preventing ArrayIndexOutOfBoundsException when the sketch
+   * is subsequently normalized.
+   */
+  @Test
+  public void downgrade_withBufferedElements_downgradesSuccessfully() {
+    Representation repr = create(19, 20);
+    State expectedState = new State();
+    expectedState.precision = 15;
+    NormalRepresentation expectedNormal = new NormalRepresentation(expectedState);
+
+    // Add elements to the buffer and to the expected representation, including explicit bit
+    // patterns covering both sparse encoding variants in the [p=15, sp=20] window:
+    // - non-zero bits in [p, sp] (sparse index only)
+    // - all zeros in [p, sp] (rhoW-encoded in sparse representation)
+    long[] hashes =
+        LongStream.concat(
+                LongStream.range(0, 10),
+                LongStream.of(
+                    0b101010101010101_10101_10101010101010101010101010101010101010101010L,
+                    0b101010101010101_00000_10101010101010101010101010101010101010101010L))
+            .toArray();
+    for (long hash : hashes) {
+      repr = repr.addHash(hash);
+      expectedNormal.addHash(hash);
+    }
+
+    // Downgrade by merging with a sparse value from normalPrecision=15, sparsePrecision=20.
+    Encoding.Sparse sourceEncoding = new Encoding.Sparse(15, 20);
+    repr = repr.addSparseValue(sourceEncoding, 12345);
+    assertThat(repr.state.precision).isEqualTo(15);
+
+    // Merge with an empty NormalRepresentation to force normalization and decode buffered elements.
+    // Prior to the bug fix, merging threw ArrayIndexOutOfBoundsException here because the
+    // buffered elements retained their higher-precision encoding.
+    State normalState = new State();
+    normalState.precision = 15;
+    NormalRepresentation normalRepr =
+        new NormalRepresentation(normalState).merge((SparseRepresentation) repr);
+
+    expectedNormal = expectedNormal.addSparseValue(sourceEncoding, 12345);
+
+    assertThat(normalRepr.state.data.toByteArray())
+        .isEqualTo(expectedNormal.state.data.toByteArray());
+  }
+
+  @Test
+  public void addSparseValues_outOfBounds_throwsIllegalArgumentException() {
+    SparseRepresentation repr = create(15, 20);
+    Encoding.Sparse sameEncoding = new Encoding.Sparse(15, 20);
+    IntIterator maxIntValues = IntIterators.wrap(new int[] {Integer.MAX_VALUE});
+    IntIterator outOfBoundsValues = IntIterators.wrap(new int[] {1 << 20});
+    assertThrows(
+        IllegalArgumentException.class, () -> repr.addSparseValues(sameEncoding, maxIntValues));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> repr.addSparseValues(sameEncoding, outOfBoundsValues));
+    assertThrows(
+        IllegalArgumentException.class, () -> repr.addSparseValue(sameEncoding, Integer.MAX_VALUE));
+    assertThrows(IllegalArgumentException.class, () -> repr.addSparseValue(sameEncoding, -1));
+  }
+
+  private static SparseRepresentation create(int normalPrecision, int sparsePrecision) {
     State state = new State();
     state.precision = normalPrecision;
     state.sparsePrecision = sparsePrecision;

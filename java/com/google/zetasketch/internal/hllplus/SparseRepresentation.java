@@ -158,6 +158,7 @@ public class SparseRepresentation extends Representation {
     if (this.encoding.isLessThan(encoding)) {
       buffer.add(encoding.downgrade(sparseValue, this.encoding));
     } else {
+      encoding.assertValid(sparseValue);
       buffer.add(sparseValue);
     }
 
@@ -219,7 +220,12 @@ public class SparseRepresentation extends Representation {
       IntIterator iter = this.encoding.downgrade(new DifferenceDecoder(originalData), encoding);
       repr = addUnsortedSparseValues(repr, encoding, iter);
     }
-    repr = addUnsortedSparseValues(repr, encoding, this.bufferIterator());
+
+    if (!this.buffer.isEmpty()) {
+      repr =
+          addUnsortedSparseValues(
+              repr, encoding, this.encoding.downgrade(this.buffer.iterator(), encoding));
+    }
 
     return repr;
   }
@@ -232,7 +238,7 @@ public class SparseRepresentation extends Representation {
     }
 
     while (iter.hasNext()) {
-      repr = repr.addSparseValue(encoding, iter.next());
+      repr = repr.addSparseValue(encoding, iter.nextInt());
     }
 
     return repr;
@@ -279,14 +285,17 @@ public class SparseRepresentation extends Representation {
 
   /**
    * Performance optimization that merges this representation into the given normal representation
-   * without the overhead of merging and deduplicating elements that would be provided by the
-   * {@link #dedupedIterator()} or {@link #sortedIterator()}.
+   * without the overhead of merging and deduplicating elements that would be provided by the {@link
+   * #dedupedIterator()} or {@link #sortedIterator()}.
+   *
+   * @return the new representation to use in case other needed to be downgraded.
    */
-  void mergeInto(NormalRepresentation other) {
+  NormalRepresentation mergeInto(NormalRepresentation other) {
     if (state.hasSparseData()) {
-      other.addSparseValues(encoding, new DifferenceDecoder(state.sparseData));
+      other = other.addSparseValues(encoding, new DifferenceDecoder(state.sparseData));
     }
-    other.addSparseValues(encoding, buffer.iterator());
+    other = other.addSparseValues(encoding, buffer.iterator());
+    return other;
   }
 
   /**
@@ -421,7 +430,9 @@ public class SparseRepresentation extends Representation {
 
     int size = 0;
     while (iter != null && iter.hasNext()) {
-      encoder.putInt(iter.nextInt());
+      int sparseValue = iter.nextInt();
+      encoding.assertValid(sparseValue);
+      encoder.putInt(sparseValue);
       size++;
     }
 

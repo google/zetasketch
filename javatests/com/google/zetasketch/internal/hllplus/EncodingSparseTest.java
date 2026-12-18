@@ -354,4 +354,64 @@ public class EncodingSparseTest {
     assertThat(new Sparse(4, 5)).isNotEqualTo(new Object());
     assertThat(new Sparse(4, 5)).isNotEqualTo(null);
   }
+
+  @Test
+  public void assertValid_outOfBounds_throwsIllegalArgumentException() {
+    Sparse encoding = new Sparse(4, 7);
+    int outOfBoundsSparse = 1 << 7;
+    int outOfBoundsRho = (1 << 10) | ((1 << 5) << 6) | 1;
+    assertThrows(IllegalArgumentException.class, () -> encoding.assertValid(-1));
+    assertThrows(IllegalArgumentException.class, () -> encoding.assertValid(outOfBoundsSparse));
+    assertThrows(IllegalArgumentException.class, () -> encoding.assertValid(outOfBoundsRho));
+    assertThrows(IllegalArgumentException.class, () -> encoding.assertValid(Integer.MAX_VALUE));
+
+    // When sp > p + 6 (e.g. p=4, sp=12), padding bits between normalIndex and rhoEncodedFlag must
+    // also be rejected.
+    Sparse wideSparse = new Sparse(4, 12);
+    int outOfBoundsWideRho = (1 << 12) | ((1 << 4) << 6) | 1;
+    assertThrows(IllegalArgumentException.class, () -> wideSparse.assertValid(outOfBoundsWideRho));
+  }
+
+  @Test
+  public void decodeSparseIndex_outOfBounds_throwsIllegalArgumentException() {
+    Sparse encoding = new Sparse(4, 7);
+    int outOfBoundsSparse = 1 << 7;
+    int outOfBoundsRho = (1 << 10) | ((1 << 5) << 6) | 1;
+    assertThrows(IllegalArgumentException.class, () -> encoding.decodeSparseIndex(-1));
+    assertThrows(
+        IllegalArgumentException.class, () -> encoding.decodeSparseIndex(outOfBoundsSparse));
+    assertThrows(IllegalArgumentException.class, () -> encoding.decodeSparseIndex(outOfBoundsRho));
+    assertThrows(
+        IllegalArgumentException.class, () -> encoding.decodeSparseIndex(Integer.MAX_VALUE));
+
+    // When sp > p + 6 (e.g. p=4, sp=12), padding bits between normalIndex and rhoEncodedFlag must
+    // also be rejected.
+    Sparse wideSparse = new Sparse(4, 12);
+    int outOfBoundsWideRho = (1 << 12) | ((1 << 4) << 6) | 1;
+    assertThrows(
+        IllegalArgumentException.class, () -> wideSparse.decodeSparseIndex(outOfBoundsWideRho));
+  }
+
+  @Test
+  public void decodeNormalIndex_outOfBounds_throwsIllegalArgumentException() {
+    Sparse encoding = new Sparse(4, 7);
+    int outOfBoundsSparse = 1 << 7;
+    int outOfBoundsRho = (1 << 10) | ((1 << 5) << 6) | 1;
+    assertThrows(IllegalArgumentException.class, () -> encoding.decodeNormalIndex(-1));
+    assertThrows(
+        IllegalArgumentException.class, () -> encoding.decodeNormalIndex(outOfBoundsSparse));
+    assertThrows(IllegalArgumentException.class, () -> encoding.decodeNormalIndex(outOfBoundsRho));
+    assertThrows(
+        IllegalArgumentException.class, () -> encoding.decodeNormalIndex(Integer.MAX_VALUE));
+  }
+
+  @Test
+  public void dedupe_outOfBounds_throwsIllegalArgumentException() {
+    Sparse encoding = new Sparse(15, 20);
+    IntIterator dedupedNonRho = encoding.dedupe(IntIterators.wrap(new int[] {1 << 20}));
+    assertThrows(IllegalArgumentException.class, dedupedNonRho::nextInt);
+
+    IntIterator dedupedMaxInt = encoding.dedupe(IntIterators.wrap(new int[] {Integer.MAX_VALUE}));
+    assertThrows(IllegalArgumentException.class, dedupedMaxInt::nextInt);
+  }
 }

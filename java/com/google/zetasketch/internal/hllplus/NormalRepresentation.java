@@ -170,8 +170,7 @@ public class NormalRepresentation extends Representation {
 
   @Override
   protected NormalRepresentation merge(SparseRepresentation other) {
-    other.mergeInto(this);
-    return this;
+    return other.mergeInto(this);
   }
 
   /**
@@ -260,6 +259,11 @@ public class NormalRepresentation extends Representation {
     } else {
       idx = sourceEncoding.decodeNormalIndex(sparseValue);
       rhoW = sourceEncoding.decodeNormalRhoW(sparseValue);
+    }
+
+    if (idx < 0 || idx >= data.length) {
+      throw new IllegalArgumentException(
+          "Decoded normal index " + idx + " out of bounds for data length " + data.length);
     }
 
     // Update the rhoW at the given index if it is larger.

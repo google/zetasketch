@@ -19,6 +19,7 @@ package com.google.zetasketch.internal.hllplus;
 import static com.google.common.truth.Truth.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.common.collect.Range;
@@ -96,6 +97,21 @@ public class StateTest {
       state = parse(builder.setType(type));
       assertEquals(type, state.type);
     }
+  }
+
+  @Test
+  public void parseType_unrecognizedWireValue_throws() throws Exception {
+    ByteArrayOutputStream stream = new ByteArrayOutputStream();
+    CodedOutputStream coded = CodedOutputStream.newInstance(stream);
+    coded.writeEnum(AggregatorStateProto.TYPE_FIELD_NUMBER, 999);
+    coded.flush();
+    CodedInputStream input = CodedInputStream.newInstance(stream.toByteArray());
+    State state = new State();
+
+    InvalidProtocolBufferException thrown =
+        assertThrows(InvalidProtocolBufferException.class, () -> state.parse(input));
+
+    assertThat(thrown).hasMessageThat().contains("Unknown AggregatorType 999");
   }
 
   @Test
@@ -346,6 +362,30 @@ public class StateTest {
     // Check that the fields before and after the unknown fields were correctly read.
     assertEquals(42, state.numValues);
     assertEquals(43, state.encodingVersion);
+  }
+
+  @Test
+  public void parseHll_unknownField_skipsField() throws Exception {
+    ByteArrayOutputStream hllStream = new ByteArrayOutputStream();
+    CodedOutputStream hllCoded = CodedOutputStream.newInstance(hllStream);
+    hllCoded.writeInt32(HyperLogLogPlusUniqueStateProto.SPARSE_SIZE_FIELD_NUMBER, 12);
+    hllCoded.writeString(999, "foobar");
+    hllCoded.writeInt32(HyperLogLogPlusUniqueStateProto.PRECISION_OR_NUM_BUCKETS_FIELD_NUMBER, 15);
+    hllCoded.flush();
+
+    ByteArrayOutputStream stream = new ByteArrayOutputStream();
+    CodedOutputStream coded = CodedOutputStream.newInstance(stream);
+    coded.writeEnum(
+        AggregatorStateProto.TYPE_FIELD_NUMBER, AggregatorType.HYPERLOGLOG_PLUS_UNIQUE.getNumber());
+    coded.writeByteArray(
+        HllplusUnique.HYPERLOGLOGPLUS_UNIQUE_STATE_FIELD_NUMBER, hllStream.toByteArray());
+    coded.flush();
+    State state = new State();
+
+    state.parse(CodedInputStream.newInstance(stream.toByteArray()));
+
+    assertThat(state.sparseSize).isEqualTo(12);
+    assertThat(state.precision).isEqualTo(15);
   }
 
   @Test

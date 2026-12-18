@@ -234,10 +234,39 @@ public final class Encoding {
     }
 
     /**
+     * Validates that an encoded sparse value is within the valid bounds for this sparse encoding.
+     */
+    public void assertValid(int sparseValue) {
+      if ((sparseValue & rhoEncodedFlag) == 0) {
+        if (sparseValue < 0 || sparseValue >= (1 << sparsePrecision)) {
+          throw new IllegalArgumentException(
+              "Sparse value "
+                  + sparseValue
+                  + " is out of range for sparse precision "
+                  + sparsePrecision);
+        }
+      } else {
+        int normalIndex = (sparseValue ^ rhoEncodedFlag) >> RHOW_BITS;
+        if (normalIndex < 0 || normalIndex >= (1 << normalPrecision)) {
+          throw new IllegalArgumentException(
+              "Sparse value "
+                  + sparseValue
+                  + " decodes to out-of-range normal index "
+                  + normalIndex
+                  + " for normal precision "
+                  + normalPrecision
+                  + " and sparse precision "
+                  + sparsePrecision);
+        }
+      }
+    }
+
+    /**
      * Decodes the sparse index from an encoded sparse value. See the class Javadoc for details on
      * the two representations with which sparse values are encoded.
      */
     public int decodeSparseIndex(int sparseValue) {
+      assertValid(sparseValue);
       // If the sparse rhoW' is not encoded, then the value consists of just the sparse index.
       if ((sparseValue & rhoEncodedFlag) == 0) {
         return sparseValue;
@@ -274,6 +303,7 @@ public final class Encoding {
      * the two representations with which sparse values are encoded.
      */
     public int decodeNormalIndex(int sparseValue) {
+      assertValid(sparseValue);
       // Values without a sparse rhoW' consist of just the sparse index, so the normal index is
       // determined by stripping off the last sp-p bits.
       if ((sparseValue & rhoEncodedFlag) == 0) {
@@ -348,7 +378,7 @@ public final class Encoding {
 
         @Override
         public int nextInt() {
-          return downgrade(iter.next(), target);
+          return downgrade(iter.nextInt(), target);
         }
       };
     }
@@ -409,6 +439,7 @@ public final class Encoding {
           // Value is not rho-encoded so we don't need to do any special decoding as the value is
           // the sparse index. Simply skip exact duplicates.
           if ((next & rhoEncodedFlag) == 0) {
+            assertValid(next);
             int sparseIndex = next;
             do {
               advance();

@@ -70,6 +70,17 @@ public class DifferenceDecoderTest {
   }
 
   @Test
+  public void next_doesNotMutateSlicePosition() {
+    ByteSlice slice = GrowingByteSlice.copyOnWrite(varints(42, 170 - 42));
+    IntIterator iter = new DifferenceDecoder(slice);
+
+    assertEquals(42, iter.nextInt());
+    assertEquals(170, iter.nextInt());
+    assertFalse(iter.hasNext());
+    assertEquals(0, slice.position());
+  }
+
+  @Test
   public void next_ThrowsWhenEmpty() {
     IntIterator iter = new DifferenceDecoder(GrowingByteSlice.allocate(0));
 

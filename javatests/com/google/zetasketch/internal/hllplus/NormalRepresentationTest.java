@@ -17,7 +17,9 @@
 package com.google.zetasketch.internal.hllplus;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.Assert.assertThrows;
 
+import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntIterators;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -188,7 +190,7 @@ public final class NormalRepresentationTest {
     NormalRepresentation a = create(10, 14);
     NormalRepresentation b = create(10, 15);
 
-    b.merge(a);
+    b = b.merge(a);
     assertThat(b.state.sparsePrecision).isEqualTo(14);
   }
 
@@ -237,6 +239,25 @@ public final class NormalRepresentationTest {
     expected[0b0000000001] = 4; // updated (rhoW from target was 3, 4 after downgrade)
     assertThat(target.state.data.toByteArray()).isEqualTo(expected);
     assertThat(target.state.precision).isEqualTo(10);
+  }
+
+  @Test
+  public void addSparseValues_outOfBounds_throwsIllegalArgumentException() {
+    NormalRepresentation repr = create(15, 20);
+    Encoding.Sparse sameEncoding = new Encoding.Sparse(15, 20);
+    IntIterator maxIntValues = IntIterators.wrap(new int[] {Integer.MAX_VALUE});
+    IntIterator outOfBoundsValues = IntIterators.wrap(new int[] {1 << 20});
+    assertThrows(
+        IllegalArgumentException.class, () -> repr.addSparseValues(sameEncoding, maxIntValues));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> repr.addSparseValues(sameEncoding, outOfBoundsValues));
+
+    Encoding.Sparse higherEncoding = new Encoding.Sparse(16, 21);
+    IntIterator higherMaxIntValues = IntIterators.wrap(new int[] {Integer.MAX_VALUE});
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> repr.addSparseValues(higherEncoding, higherMaxIntValues));
   }
 
   /** Creates a new NormalRepresentation with the given precisions. */

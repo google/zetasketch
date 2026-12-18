@@ -35,7 +35,8 @@ public class DifferenceDecoder extends AbstractIntIterator {
 
   public DifferenceDecoder(ByteSlice slice) {
     Preconditions.checkNotNull(slice);
-    this.slice = slice;
+    // Wrap in a copy-on-write view so advancing position during decoding does not mutate slice.
+    this.slice = ByteSlice.copyOnWrite(slice);
   }
 
   @Override

@@ -19,7 +19,6 @@ package com.google.zetasketch.internal.hllplus;
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 import com.google.protobuf.InvalidProtocolBufferException;
-import com.google.protobuf.UnknownFieldSet;
 import com.google.protobuf.WireFormat;
 import com.google.protos.zetasketch.Aggregator.AggregatorStateProto;
 import com.google.protos.zetasketch.Aggregator.AggregatorType;
@@ -174,18 +173,20 @@ public class State {
    * @throws IOException If the stream does not contain a serialized {@link AggregatorStateProto} or
    *     if fields are set that would typically not belong
    */
-  // incompatible types in assignment.
-  @SuppressWarnings("nullness:assignment.type.incompatible")
   public void parse(CodedInputStream input) throws IOException {
     // Reset defaults as values set to the default will not be encoded in the protocol buffer.
     clear();
 
-    UnknownFieldSet.Builder ignoredFields = UnknownFieldSet.newBuilder();
     while (!input.isAtEnd()) {
       int tag = input.readTag();
       switch (tag) {
         case TYPE_TAG:
-          type = AggregatorType.forNumber(input.readEnum());
+          int num = input.readEnum();
+          AggregatorType parsedType = AggregatorType.forNumber(num);
+          if (parsedType == null) {
+            throw new InvalidProtocolBufferException("Unknown AggregatorType " + num);
+          }
+          type = parsedType;
           break;
         case NUM_VALUES_TAG:
           numValues = input.readInt64();
@@ -200,7 +201,7 @@ public class State {
           parseHll(input, input.readInt32());
           break;
         default:
-          ignoredFields.mergeFieldFrom(tag, input);
+          input.skipField(tag);
       }
     }
   }
@@ -293,13 +294,10 @@ public class State {
    * {@link AggregatorStateProto}, we limit ourselves to reading only the bytes of the specified
    * message length.
    */
-  // switching on a possibly-null value (HashAndValueType.forNumber(num))
-  @SuppressWarnings("nullness:switching.nullable")
   private void parseHll(CodedInputStream input, int size) throws IOException {
     int limit = input.getTotalBytesRead() + size;
 
     ByteBuffer buffer;
-    UnknownFieldSet.Builder ignoredFields = UnknownFieldSet.newBuilder();
     while (input.getTotalBytesRead() < limit && !input.isAtEnd()) {
       int tag = input.readTag();
       switch (tag) {
@@ -321,7 +319,7 @@ public class State {
           sparseData = GrowingByteSlice.copyOnWrite(buffer);
           break;
         default:
-          ignoredFields.mergeFieldFrom(tag, input);
+          input.skipField(tag);
       }
     }
   }
